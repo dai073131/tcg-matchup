@@ -1082,13 +1082,25 @@
           logging: false
         });
 
-        const link = document.createElement('a');
         const safeTitle = (state.title || 'matchup_matrix').replace(/[\\/:*?"<>|]/g, '_');
-        link.download = `${safeTitle}.png`;
-        link.href = canvas.toDataURL('image/png');
-        link.click();
+        const fileName = `${safeTitle}.png`;
+        const dataUrl = canvas.toDataURL('image/png');
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-        showToast('相性表の画像をダウンロードしました！');
+        if (isIOS) {
+          openImagePreviewModal(dataUrl, blob, fileName);
+          showToast('画像を長押し、または「共有 / 写真に保存」で保存できます');
+        } else {
+          const link = document.createElement('a');
+          link.download = fileName;
+          link.href = dataUrl;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          showToast('相性表の画像をダウンロードしました！');
+        }
       } catch (err) {
         console.error('PNG export failed:', err);
         showToast('画像の生成に失敗しました');
@@ -1097,6 +1109,57 @@
         captureArea.style.width = prevWidth;
         btn.disabled = false;
         btn.innerHTML = originalHtml;
+      }
+    }
+
+    let currentExportBlob = null;
+    let currentExportFileName = 'matchup_matrix.png';
+
+    function openImagePreviewModal(dataUrl, blob, fileName) {
+      currentExportBlob = blob;
+      currentExportFileName = fileName;
+
+      const modal = document.getElementById('imagePreviewModal');
+      const img = document.getElementById('previewImageEl');
+      const downloadLink = document.getElementById('downloadImageLink');
+      const shareBtn = document.getElementById('shareImageBtn');
+
+      img.src = dataUrl;
+      downloadLink.href = dataUrl;
+      downloadLink.download = fileName;
+
+      let canShareFile = false;
+      if (blob && navigator.canShare) {
+        try {
+          const testFile = new File([blob], fileName, { type: 'image/png' });
+          canShareFile = navigator.canShare({ files: [testFile] });
+        } catch (e) {
+          canShareFile = false;
+        }
+      }
+      shareBtn.classList.toggle('hidden', !canShareFile);
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeImagePreviewModal() {
+      const modal = document.getElementById('imagePreviewModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function shareGeneratedImage() {
+      if (!currentExportBlob || !navigator.share) return;
+      try {
+        const file = new File([currentExportBlob], currentExportFileName, { type: 'image/png' });
+        await navigator.share({
+          files: [file],
+          title: state.title || 'デッキ相性表'
+        });
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          showToast('共有に失敗しました。画像を長押しして保存してください');
+        }
       }
     }
 
@@ -1124,6 +1187,13 @@
 
       // URL共有
       document.getElementById('shareUrlBtn').addEventListener('click', shareAsUrl);
+
+      // 画像プレビューモーダル（iPhone対応）
+      document.getElementById('closePreviewModalBtn').addEventListener('click', closeImagePreviewModal);
+      document.getElementById('shareImageBtn').addEventListener('click', shareGeneratedImage);
+      document.getElementById('imagePreviewModal').addEventListener('click', (e) => {
+        if (e.target.id === 'imagePreviewModal') closeImagePreviewModal();
+      });
 
       // 相性のみクリア
       document.getElementById('clearRatingsBtn').addEventListener('click', () => {
@@ -1204,5 +1274,34 @@
     // 起動
     window.addEventListener('DOMContentLoaded', init);
   </script>
+
+  <!-- 画像プレビュー＆保存モーダル（iPhone/スマホ対応） -->
+  <div id="imagePreviewModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/75 backdrop-blur-xs p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-700">
+      <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-sm sm:text-base">相性表の画像が完成しました</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">iPhoneは下の画像を長押し→「写真に保存」できます</p>
+        </div>
+        <button id="closePreviewModalBtn" type="button" class="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" aria-label="閉じる">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="p-4 overflow-auto flex-1 bg-slate-100 dark:bg-slate-950 flex items-center justify-center">
+        <img id="previewImageEl" src="" alt="相性表プレビュー" class="max-w-full h-auto rounded-lg shadow-md border border-slate-200 dark:border-slate-800" />
+      </div>
+      <div class="px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-end gap-2">
+        <button id="shareImageBtn" type="button" class="hidden inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold cursor-pointer">
+          共有 / 写真に保存
+        </button>
+        <a id="downloadImageLink" href="#" download="matchup_matrix.png" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs sm:text-sm font-bold">
+          ファイルとして保存
+        </a>
+      </div>
+    </div>
+  </div>
+
 </body>
 </html>
