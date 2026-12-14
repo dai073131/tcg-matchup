@@ -1,0 +1,1208 @@
+<!DOCTYPE html>
+<html lang="ja" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>デッキ相性表メーカー | TCG Matchup Matrix</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- html2canvas for PNG export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <!-- lz-string for compact URL sharing -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/lz-string/1.5.0/lz-string.min.js"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans JP"', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* カスタムスクロールバーと微調整 */
+    body {
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 対角線斜めライン（左上セル用） */
+    .diagonal-header {
+      background: linear-gradient(
+        to top right,
+        transparent calc(50% - 1px),
+        rgba(148, 163, 184, 0.4) calc(50%),
+        transparent calc(50% + 1px)
+      );
+    }
+
+    /* ミラーマッチ用の斜線背景 */
+    .mirror-cell {
+      background-image: repeating-linear-gradient(
+        -45deg,
+        rgba(148, 163, 184, 0.08),
+        rgba(148, 163, 184, 0.08) 6px,
+        transparent 6px,
+        transparent 12px
+      );
+    }
+    .dark .mirror-cell {
+      background-image: repeating-linear-gradient(
+        -45deg,
+        rgba(255, 255, 255, 0.04),
+        rgba(255, 255, 255, 0.04) 6px,
+        transparent 6px,
+        transparent 12px
+      );
+    }
+
+    /* セル入力時のポップアニメーション */
+    @keyframes popIn {
+      0% { transform: scale(0.85); }
+      60% { transform: scale(1.08); }
+      100% { transform: scale(1); }
+    }
+    .animate-pop {
+      animation: popIn 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* 連動ハイライトアニメーション */
+    @keyframes mirrorFlash {
+      0% { box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.7); }
+      100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0); }
+    }
+    .animate-mirror-flash {
+      animation: mirrorFlash 0.5s ease-out;
+    }
+
+    /* テーブルのスティッキー設定 */
+    .sticky-col {
+      position: sticky;
+      left: 0;
+      z-index: 20;
+    }
+    .sticky-row {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .sticky-corner {
+      position: sticky;
+      top: 0;
+      left: 0;
+      z-index: 30;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200 flex flex-col">
+
+  <!-- ヘッダーナビゲーション -->
+  <header class="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
+          <!-- アイコン SVG -->
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-extrabold text-base sm:text-lg tracking-tight leading-none">デッキ相性表メーカー</h1>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 hidden sm:block">クリックで簡単入力・対称マス自動反転システム</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- URL共有ボタン -->
+        <button id="shareUrlBtn" type="button" class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs sm:text-sm font-bold shadow-sm shadow-emerald-500/25 transition-all cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+          </svg>
+          <span>URL共有</span>
+        </button>
+
+        <!-- 画像保存ボタン -->
+        <button id="exportPngBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-xs sm:text-sm font-bold shadow-sm shadow-indigo-500/25 transition-all cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span>画像保存 (PNG)</span>
+        </button>
+
+        <!-- ダークモード切替ボタン -->
+        <button id="themeToggleBtn" type="button" aria-label="テーマ切替" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer">
+          <!-- Sun icon (shown in dark mode) -->
+          <svg id="sunIcon" class="w-5 h-5 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+          </svg>
+          <!-- Moon icon (shown in light mode) -->
+          <svg id="moonIcon" class="w-5 h-5 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- 左カラム：デッキ管理＆設定パネル -->
+    <aside class="lg:col-span-4 space-y-5">
+      
+      <!-- 表タイトル設定カード -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200/80 dark:border-slate-800">
+        <label for="tableTitleInput" class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+          表のタイトル（画像出力時に表示）
+        </label>
+        <input 
+          type="text" 
+          id="tableTitleInput" 
+          placeholder="例：環境デッキ相性表 シーズン12" 
+          maxlength="40"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
+        />
+      </div>
+
+      <!-- デッキ追加・管理カード -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200/80 dark:border-slate-800">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-bold text-sm sm:text-base flex items-center gap-2">
+            <span class="w-2 h-5 rounded-full bg-indigo-500 inline-block"></span>
+            デッキ管理 (<span id="deckCountBadge">0</span>)
+          </h2>
+          <span class="text-xs text-slate-400">最大16デッキ</span>
+        </div>
+
+        <!-- デッキ追加フォーム -->
+        <form id="addDeckForm" class="flex gap-2 mb-4">
+          <input 
+            type="text" 
+            id="newDeckInput" 
+            placeholder="デッキ名を入力..." 
+            maxlength="24"
+            class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
+          />
+          <button 
+            type="submit" 
+            class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-sm font-bold shrink-0 active:scale-95 transition-all cursor-pointer">
+            追加
+          </button>
+        </form>
+
+        <!-- 登録済みデッキリスト -->
+        <ul id="deckList" class="space-y-2 max-h-[340px] overflow-y-auto pr-1">
+          <!-- JSで動的生成 -->
+        </ul>
+
+        <!-- データ操作ボタン -->
+        <div class="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-2">
+          <button id="clearRatingsBtn" type="button" class="flex-1 py-2 px-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 transition-colors cursor-pointer">
+            相性のみクリア
+          </button>
+          <button id="resetSampleBtn" type="button" class="flex-1 py-2 px-3 rounded-xl border border-rose-200 dark:border-rose-900/50 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-semibold text-rose-600 dark:text-rose-400 transition-colors cursor-pointer">
+            初期サンプルに戻す
+          </button>
+        </div>
+      </div>
+
+      <!-- 使い方ガイドカード -->
+      <div class="bg-indigo-50/70 dark:bg-indigo-950/20 rounded-2xl p-4 border border-indigo-100 dark:border-indigo-900/40 text-xs text-slate-600 dark:text-slate-300 space-y-2">
+        <div class="font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          操作のヒント
+        </div>
+        <ul class="space-y-1.5 list-disc list-inside text-[11px] sm:text-xs leading-relaxed">
+          <li>マスをクリックすると <span class="font-bold">空欄 → ◎ → ○ → - → △ → ×</span> の順に切り替わります（右クリックで逆順）。</li>
+          <li>PCではマスにカーソルを合わせてキーボードの <code class="px-1 py-0.5 rounded bg-white dark:bg-slate-800 font-mono">1〜5</code> または <code class="px-1 py-0.5 rounded bg-white dark:bg-slate-800 font-mono">Delete</code> でも直接入力可能です。</li>
+          <li><strong>「自分A vs 相手B」</strong>を入力すると、反対側の<strong>「自分B vs 相手A」</strong>が自動的に逆評価になります。</li>
+        </ul>
+      </div>
+
+    </aside>
+
+    <!-- 右カラム：相性マトリクス表エリア -->
+    <section class="lg:col-span-8 flex flex-col">
+      
+      <!-- 凡例＆クイック入力モード切替バー -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-4 shadow-sm border border-slate-200/80 dark:border-slate-800 mb-4 flex flex-wrap items-center justify-between gap-3">
+        <!-- 記号の凡例 -->
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3 text-xs">
+          <span class="font-bold text-slate-500 dark:text-slate-400">凡例:</span>
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200 font-bold">◎ 大有利</span>
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200 font-bold">○ 微有利</span>
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 font-bold">- 五分</span>
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200 font-bold">△ 微不利</span>
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-200 font-bold">× 大不利</span>
+        </div>
+
+        <!-- スタンプ（連続入力）ツールバー -->
+        <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+          <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400 px-2 hidden sm:inline">入力モード:</span>
+          <button type="button" data-brush="cycle" class="brush-btn active px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-xs">
+            順送り
+          </button>
+          <button type="button" data-brush="◎" class="brush-btn px-2 py-1 rounded-lg text-xs font-extrabold text-blue-600 dark:text-blue-400 hover:bg-white/60 dark:hover:bg-slate-700/60 transition-all cursor-pointer" title="◎スタンプ">◎</button>
+          <button type="button" data-brush="○" class="brush-btn px-2 py-1 rounded-lg text-xs font-extrabold text-emerald-600 dark:text-emerald-400 hover:bg-white/60 dark:hover:bg-slate-700/60 transition-all cursor-pointer" title="○スタンプ">○</button>
+          <button type="button" data-brush="-" class="brush-btn px-2 py-1 rounded-lg text-xs font-extrabold text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-700/60 transition-all cursor-pointer" title="-スタンプ">-</button>
+          <button type="button" data-brush="△" class="brush-btn px-2 py-1 rounded-lg text-xs font-extrabold text-amber-600 dark:text-amber-400 hover:bg-white/60 dark:hover:bg-slate-700/60 transition-all cursor-pointer" title="△スタンプ">△</button>
+          <button type="button" data-brush="×" class="brush-btn px-2 py-1 rounded-lg text-xs font-extrabold text-rose-600 dark:text-rose-400 hover:bg-white/60 dark:hover:bg-slate-700/60 transition-all cursor-pointer" title="×スタンプ">×</button>
+          <button type="button" data-brush="" class="brush-btn px-2 py-1 rounded-lg text-xs font-bold text-slate-400 hover:bg-white/60 dark:hover:bg-slate-700/60 transition-all cursor-pointer" title="消しゴム">消去</button>
+        </div>
+      </div>
+
+      <!-- 画像キャプチャ対象エリア -->
+      <div id="captureArea" class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-6 shadow-sm border border-slate-200/80 dark:border-slate-800 transition-colors">
+        
+        <!-- キャプチャ時にも映るヘッダー情報 -->
+        <div class="flex flex-wrap items-end justify-between gap-2 mb-4 pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div>
+            <h2 id="displayTableTitle" class="text-lg sm:text-xl font-black tracking-tight text-slate-900 dark:text-white">
+              環境デッキ相性表
+            </h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              縦軸（行）：使用デッキ（自分） ／ 横軸（列）：対面デッキ（相手）
+            </p>
+          </div>
+          <div class="flex items-center gap-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            <span class="text-blue-600 dark:text-blue-400">◎大有利</span>
+            <span>/</span>
+            <span class="text-emerald-600 dark:text-emerald-400">○微有利</span>
+            <span>/</span>
+            <span>-五分</span>
+            <span>/</span>
+            <span class="text-amber-600 dark:text-amber-400">△微不利</span>
+            <span>/</span>
+            <span class="text-rose-600 dark:text-rose-400">×大不利</span>
+            <span class="hidden sm:inline text-slate-300 dark:text-slate-600">|</span>
+            <span class="hidden sm:inline text-indigo-600 dark:text-indigo-400">スコア: ◎+2 ○+1 △-1 ×-2</span>
+          </div>
+        </div>
+
+        <!-- スクロール可能なマトリクスコンテナ -->
+        <div id="matrixScrollWrapper" class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+          <table id="matchupTable" class="w-full border-collapse text-center select-none">
+            <!-- JSで動的生成 -->
+          </table>
+        </div>
+
+        <!-- フッタークレジット（画像保存時用） -->
+        <div class="mt-3 flex items-center justify-between text-[11px] text-slate-400 dark:text-slate-500">
+          <span id="captureDateText"></span>
+          <span>Created with デッキ相性表メーカー</span>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- カスタム確認モーダル（alert/confirmの代替） -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-sm w-full p-5 shadow-xl border border-slate-200 dark:border-slate-800 transform transition-all">
+      <h3 id="modalTitle" class="text-base font-bold text-slate-900 dark:text-white mb-2">確認</h3>
+      <p id="modalMessage" class="text-sm text-slate-600 dark:text-slate-300 mb-5 leading-relaxed"></p>
+      <div class="flex justify-end gap-2">
+        <button id="modalCancelBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer">
+          キャンセル
+        </button>
+        <button id="modalConfirmBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white transition-colors cursor-pointer">
+          実行する
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 pointer-events-none opacity-0 translate-y-2 transition-all duration-300">
+    <div class="bg-slate-900 dark:bg-slate-800 text-white text-xs sm:text-sm font-bold px-4 py-3 rounded-xl shadow-lg border border-slate-700 flex items-center gap-2">
+      <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+      <span id="toastMessage">保存しました</span>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * デッキ相性表メーカー メインロジック
+     * ----------------------------------------------------
+     * - 状態管理 (decks, ratings, title, theme) + localStorage自動保存
+     * - 対称マスの自動反転ロジック (◎⇄×, ○⇄△, -⇄-, ""⇄"")
+     * - 順送りクリック、右クリック逆順、スタンプモード、キーボード入力対応
+     * - html2canvasによる高解像度PNG画像出力
+     */
+
+    const STORAGE_KEY = 'tcg_matchup_matrix_v1';
+
+    // 評価値の定義と反転マップ
+    const SYMBOLS = ['', '◎', '○', '-', '△', '×'];
+    const INVERSE_MAP = {
+      '◎': '×',
+      '×': '◎',
+      '○': '△',
+      '△': '○',
+      '-': '-',
+      '': ''
+    };
+
+    // スコア計算用マップ
+    const SCORE_MAP = {
+      '◎': 2,
+      '○': 1,
+      '-': 0,
+      '△': -1,
+      '×': -2,
+      '': 0
+    };
+
+    // 各記号のスタイリング定義
+    const SYMBOL_STYLES = {
+      '': {
+        badgeClass: 'text-slate-300 dark:text-slate-700 hover:text-slate-400',
+        cellBg: 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/70',
+        label: '・'
+      },
+      '◎': {
+        badgeClass: 'bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-200 ring-1 ring-blue-300/60 dark:ring-blue-700/60',
+        cellBg: 'bg-blue-50/40 dark:bg-blue-950/20 hover:bg-blue-50 dark:hover:bg-blue-950/40',
+        label: '◎'
+      },
+      '○': {
+        badgeClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-200 ring-1 ring-emerald-300/60 dark:ring-emerald-700/60',
+        cellBg: 'bg-emerald-50/40 dark:bg-emerald-950/20 hover:bg-emerald-50 dark:hover:bg-emerald-950/40',
+        label: '○'
+      },
+      '-': {
+        badgeClass: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200 ring-1 ring-slate-300/60 dark:ring-slate-600/60',
+        cellBg: 'bg-slate-50/50 dark:bg-slate-800/30 hover:bg-slate-100/70 dark:hover:bg-slate-800/60',
+        label: '-'
+      },
+      '△': {
+        badgeClass: 'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200 ring-1 ring-amber-300/60 dark:ring-amber-700/60',
+        cellBg: 'bg-amber-50/40 dark:bg-amber-950/20 hover:bg-amber-50 dark:hover:bg-amber-950/40',
+        label: '△'
+      },
+      '×': {
+        badgeClass: 'bg-rose-100 text-rose-700 dark:bg-rose-900/60 dark:text-rose-200 ring-1 ring-rose-300/60 dark:ring-rose-700/60',
+        cellBg: 'bg-rose-50/40 dark:bg-rose-950/20 hover:bg-rose-50 dark:hover:bg-rose-950/40',
+        label: '×'
+      }
+    };
+
+    // 初期サンプルデータ
+    function createSampleData() {
+      const decks = [
+        { id: 'd_1', name: '赤単アグロ' },
+        { id: 'd_2', name: '青白コントロール' },
+        { id: 'd_3', name: '緑ランプ' },
+        { id: 'd_4', name: '黒ミッドレンジ' }
+      ];
+      // キー形式: `${rowDeckId}__${colDeckId}`
+      const ratings = {
+        'd_1__d_2': '○', 'd_2__d_1': '△',
+        'd_1__d_3': '◎', 'd_3__d_1': '×',
+        'd_1__d_4': '△', 'd_4__d_1': '○',
+        'd_2__d_3': '△', 'd_3__d_2': '○',
+        'd_2__d_4': '○', 'd_4__d_2': '△',
+        'd_3__d_4': '-' , 'd_4__d_3': '-'
+      };
+      return {
+        title: '環境デッキ相性表',
+        decks,
+        ratings
+      };
+    }
+
+    // アプリケーション状態
+    let state = {
+      title: '環境デッキ相性表',
+      decks: [],
+      ratings: {},
+      activeBrush: 'cycle', // 'cycle' | '◎' | '○' | '-' | '△' | '×' | ''
+      hoveredCell: null // { rId, cId }
+    };
+
+    // DOM要素の参照
+    const tableTitleInput = document.getElementById('tableTitleInput');
+    const displayTableTitle = document.getElementById('displayTableTitle');
+    const addDeckForm = document.getElementById('addDeckForm');
+    const newDeckInput = document.getElementById('newDeckInput');
+    const deckList = document.getElementById('deckList');
+    const deckCountBadge = document.getElementById('deckCountBadge');
+    const matchupTable = document.getElementById('matchupTable');
+    const captureDateText = document.getElementById('captureDateText');
+
+    // 初期化処理
+    function init() {
+      loadTheme();
+      loadState();
+      updateDateText();
+      renderAll();
+      bindEvents();
+    }
+
+    // 日付表示更新
+    function updateDateText() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      captureDateText.textContent = `${y}/${m}/${d}`;
+    }
+
+    // URLハッシュ（共有リンク）またはlocalStorageから読み込み
+    function loadState() {
+      // 1. 共有URLのハッシュ確認 (#data=...)
+      try {
+        const hash = window.location.hash;
+        if (hash && hash.startsWith('#data=')) {
+          const encoded = hash.slice(6);
+          const jsonStr = typeof LZString !== 'undefined'
+            ? LZString.decompressFromEncodedURIComponent(encoded)
+            : decodeURIComponent(escape(atob(encoded)));
+          if (jsonStr) {
+            const parsed = JSON.parse(jsonStr);
+            if (parsed && Array.isArray(parsed.d) && parsed.d.length > 0) {
+              state.title = parsed.t || '環境デッキ相性表';
+              state.decks = parsed.d.map((name, idx) => ({ id: 'd_' + (idx + 1), name }));
+              state.ratings = {};
+              if (parsed.r && typeof parsed.r === 'object') {
+                Object.entries(parsed.r).forEach(([pair, sym]) => {
+                  const [i, j] = pair.split('_').map(Number);
+                  if (state.decks[i] && state.decks[j] && i !== j && INVERSE_MAP[sym] !== undefined) {
+                    const rId = state.decks[i].id;
+                    const cId = state.decks[j].id;
+                    state.ratings[`${rId}__${cId}`] = sym;
+                    state.ratings[`${cId}__${rId}`] = INVERSE_MAP[sym];
+                  }
+                });
+              }
+              saveState();
+              // URLをきれいにしつつ履歴を汚さない
+              history.replaceState(null, '', window.location.pathname + window.location.search);
+              setTimeout(() => showToast('共有URLから相性表を読み込みました！'), 300);
+              return;
+            }
+          }
+        }
+      } catch (e) {
+        console.error('Failed to parse shared URL:', e);
+      }
+
+      // 2. localStorageから読み込み
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.decks) && parsed.decks.length > 0) {
+            state.title = parsed.title || '環境デッキ相性表';
+            state.decks = parsed.decks;
+            state.ratings = parsed.ratings || {};
+            return;
+          }
+        }
+      } catch (e) {
+        console.error('Failed to load state:', e);
+      }
+      // データがない場合は初期サンプルをセット
+      const sample = createSampleData();
+      state.title = sample.title;
+      state.decks = sample.decks;
+      state.ratings = sample.ratings;
+      saveState();
+    }
+
+    // localStorageへ保存
+    function saveState() {
+      try {
+        const payload = {
+          title: state.title,
+          decks: state.decks,
+          ratings: state.ratings
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } catch (e) {
+        console.error('Failed to save state:', e);
+      }
+    }
+
+    // テーマ管理
+    function loadTheme() {
+      const savedTheme = localStorage.getItem('tcg_matrix_theme');
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      if (savedTheme === 'dark' || (!savedTheme && prefersDark)) {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('tcg_matrix_theme', isDark ? 'dark' : 'light');
+    }
+
+    // 全体再描画
+    function renderAll() {
+      tableTitleInput.value = state.title;
+      displayTableTitle.textContent = state.title || 'デッキ相性表';
+      renderDeckList();
+      renderMatrix();
+    }
+
+    // 左側のデッキ管理リスト描画
+    function renderDeckList() {
+      deckCountBadge.textContent = state.decks.length;
+      deckList.innerHTML = '';
+
+      if (state.decks.length === 0) {
+        deckList.innerHTML = `
+          <li class="text-center py-6 text-xs text-slate-400">
+            デッキが登録されていません。上のフォームから追加してください。
+          </li>
+        `;
+        return;
+      }
+
+      state.decks.forEach((deck, index) => {
+        const li = document.createElement('li');
+        li.className = 'flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 rounded-xl px-2.5 py-2 group transition-all';
+
+        // 順番バッジ
+        const numSpan = document.createElement('span');
+        numSpan.className = 'w-5 h-5 rounded-md bg-slate-200/80 dark:bg-slate-700 text-[11px] font-bold flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0';
+        numSpan.textContent = index + 1;
+
+        // デッキ名インライン編集入力欄
+        const nameInput = document.createElement('input');
+        nameInput.type = 'text';
+        nameInput.value = deck.name;
+        nameInput.maxLength = 24;
+        nameInput.ariaLabel = 'デッキ名を編集';
+        nameInput.className = 'flex-1 min-w-0 bg-transparent text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:bg-white dark:focus:bg-slate-800 focus:ring-1 focus:ring-indigo-500 rounded px-1.5 py-0.5 transition-all';
+        nameInput.addEventListener('change', (e) => {
+          const trimmed = e.target.value.trim();
+          if (trimmed) {
+            deck.name = trimmed;
+            saveState();
+            renderMatrix();
+          } else {
+            e.target.value = deck.name;
+          }
+        });
+
+        // 並べ替えボタン群
+        const actionsDiv = document.createElement('div');
+        actionsDiv.className = 'flex items-center gap-0.5 shrink-0';
+
+        // 上へ移動
+        const upBtn = document.createElement('button');
+        upBtn.type = 'button';
+        upBtn.title = '上へ移動';
+        upBtn.disabled = index === 0;
+        upBtn.className = 'p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-700 disabled:opacity-25 disabled:pointer-events-none transition-colors cursor-pointer';
+        upBtn.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>`;
+        upBtn.addEventListener('click', () => moveDeck(index, -1));
+
+        // 下へ移動
+        const downBtn = document.createElement('button');
+        downBtn.type = 'button';
+        downBtn.title = '下へ移動';
+        downBtn.disabled = index === state.decks.length - 1;
+        downBtn.className = 'p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-700 disabled:opacity-25 disabled:pointer-events-none transition-colors cursor-pointer';
+        downBtn.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>`;
+        downBtn.addEventListener('click', () => moveDeck(index, 1));
+
+        // 削除ボタン
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.title = '削除';
+        delBtn.className = 'p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors cursor-pointer ml-0.5';
+        delBtn.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>`;
+        delBtn.addEventListener('click', () => removeDeck(deck.id));
+
+        actionsDiv.append(upBtn, downBtn, delBtn);
+        li.append(numSpan, nameInput, actionsDiv);
+        deckList.appendChild(li);
+      });
+    }
+
+    // 相性マトリクス表の描画
+    function renderMatrix() {
+      matchupTable.innerHTML = '';
+
+      if (state.decks.length === 0) {
+        matchupTable.innerHTML = `
+          <tbody>
+            <tr>
+              <td class="py-12 px-4 text-sm text-slate-400">
+                左の「デッキ管理」からデッキを追加すると相性表が自動生成されます。
+              </td>
+            </tr>
+          </tbody>
+        `;
+        return;
+      }
+
+      // --- THEAD（横軸：対面デッキ） ---
+      const thead = document.createElement('thead');
+      const headRow = document.createElement('tr');
+
+      // 左上コーナーセル「自分 ＼ 相手」
+      const cornerTh = document.createElement('th');
+      cornerTh.className = 'sticky-corner diagonal-header bg-slate-100 dark:bg-slate-800 border-b border-r border-slate-200 dark:border-slate-700 min-w-[115px] sm:min-w-[140px] h-14 sm:h-16 p-2 text-[11px] font-bold text-slate-500 dark:text-slate-400 relative';
+      cornerTh.innerHTML = `
+        <span class="absolute top-1.5 right-2 text-indigo-600 dark:text-indigo-400">相手 →</span>
+        <span class="absolute bottom-1.5 left-2 text-slate-700 dark:text-slate-300">↓ 自分</span>
+      `;
+      headRow.appendChild(cornerTh);
+
+      // 各対面デッキ列ヘッダー
+      state.decks.forEach((colDeck) => {
+        const th = document.createElement('th');
+        th.dataset.colHeader = colDeck.id;
+        th.className = 'sticky-row bg-slate-100/95 dark:bg-slate-800/95 backdrop-blur-xs border-b border-r last:border-r-0 border-slate-200 dark:border-slate-700 min-w-[76px] sm:min-w-[92px] max-w-[120px] px-2 py-2.5 text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-100 leading-tight break-words transition-colors';
+        th.textContent = colDeck.name;
+        headRow.appendChild(th);
+      });
+
+      // スコア集計列ヘッダー
+      const scoreTh = document.createElement('th');
+      scoreTh.className = 'sticky-row bg-indigo-50/95 dark:bg-indigo-950/80 backdrop-blur-xs border-b border-l-2 border-slate-200 dark:border-slate-700 min-w-[78px] sm:min-w-[88px] px-2 py-2.5 text-xs sm:text-sm font-extrabold text-indigo-700 dark:text-indigo-300 leading-tight';
+      scoreTh.innerHTML = 'スコア<div class="text-[10px] font-medium text-indigo-500/80 dark:text-indigo-400/80 mt-0.5">合計</div>';
+      headRow.appendChild(scoreTh);
+
+      thead.appendChild(headRow);
+      matchupTable.appendChild(thead);
+
+      // --- TBODY（縦軸：使用デッキ × 横軸：対面デッキ） ---
+      const tbody = document.createElement('tbody');
+
+      state.decks.forEach((rowDeck, rIdx) => {
+        const tr = document.createElement('tr');
+        tr.className = 'border-b last:border-b-0 border-slate-200 dark:border-slate-700';
+
+        // 行ヘッダー（使用デッキ名）
+        const rowTh = document.createElement('th');
+        rowTh.dataset.rowHeader = rowDeck.id;
+        rowTh.className = 'sticky-col bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-xs border-r border-slate-200 dark:border-slate-700 px-3 py-2.5 text-left text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-100 leading-tight break-words transition-colors';
+        rowTh.textContent = rowDeck.name;
+        tr.appendChild(rowTh);
+
+        // 各対戦マス
+        state.decks.forEach((colDeck, cIdx) => {
+          const td = document.createElement('td');
+          const isMirror = rowDeck.id === colDeck.id;
+
+          if (isMirror) {
+            // ミラーマッチ（対角線）：編集不可の「-」固定
+            td.className = 'mirror-cell border-r last:border-r-0 border-slate-200 dark:border-slate-700 h-12 sm:h-14 bg-slate-100/70 dark:bg-slate-800/50 text-slate-400 dark:text-slate-500 font-bold text-sm select-none';
+            td.textContent = '-';
+            td.title = 'ミラーマッチ（固定）';
+          } else {
+            const key = `${rowDeck.id}__${colDeck.id}`;
+            const val = state.ratings[key] || '';
+            const styleInfo = SYMBOL_STYLES[val] || SYMBOL_STYLES[''];
+
+            td.dataset.rowId = rowDeck.id;
+            td.dataset.colId = colDeck.id;
+            td.tabIndex = 0; // キーボードフォーカス可能に
+            td.className = `matchup-cell border-r last:border-r-0 border-slate-200 dark:border-slate-700 h-12 sm:h-14 p-1 cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500 ${styleInfo.cellBg}`;
+            td.title = `${rowDeck.name} vs ${colDeck.name}（クリックで変更）`;
+
+            // バッジ表示
+            const badge = document.createElement('span');
+            badge.className = `cell-badge inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-xl text-base sm:text-lg font-black transition-transform ${styleInfo.badgeClass}`;
+            badge.textContent = styleInfo.label;
+
+            td.appendChild(badge);
+
+            // 左クリック（タップ）：評価変更
+            td.addEventListener('click', () => handleCellClick(rowDeck.id, colDeck.id, false));
+
+            // 右クリック：逆順サイクル
+            td.addEventListener('contextmenu', (e) => {
+              e.preventDefault();
+              handleCellClick(rowDeck.id, colDeck.id, true);
+            });
+
+            // ホバー時の十字ハイライト＆連動プレビュー
+            td.addEventListener('mouseenter', () => {
+              state.hoveredCell = { rId: rowDeck.id, cId: colDeck.id };
+              highlightCrosshair(rowDeck.id, colDeck.id, true);
+            });
+            td.addEventListener('mouseleave', () => {
+              state.hoveredCell = null;
+              highlightCrosshair(rowDeck.id, colDeck.id, false);
+            });
+          }
+
+          tr.appendChild(td);
+        });
+
+        // スコア集計セル
+        const scoreTd = document.createElement('td');
+        scoreTd.dataset.scoreRow = rowDeck.id;
+        scoreTd.className = 'border-l-2 border-slate-200 dark:border-slate-700 h-12 sm:h-14 px-2 bg-slate-50/60 dark:bg-slate-800/40 font-extrabold text-sm sm:text-base transition-colors';
+        tr.appendChild(scoreTd);
+
+        tbody.appendChild(tr);
+      });
+
+      matchupTable.appendChild(tbody);
+      updateAllScores();
+    }
+
+    // 十字ハイライトと対称マスの視覚的強調
+    function highlightCrosshair(rId, cId, active) {
+      const rowHeader = matchupTable.querySelector(`th[data-row-header="${rId}"]`);
+      const colHeader = matchupTable.querySelector(`th[data-col-header="${cId}"]`);
+      const mirrorCell = matchupTable.querySelector(`td[data-row-id="${cId}"][data-col-id="${rId}"]`);
+
+      if (rowHeader) {
+        rowHeader.classList.toggle('!bg-indigo-50', active);
+        rowHeader.classList.toggle('dark:!bg-indigo-950/60', active);
+        rowHeader.classList.toggle('!text-indigo-700', active);
+        rowHeader.classList.toggle('dark:!text-indigo-300', active);
+      }
+      if (colHeader) {
+        colHeader.classList.toggle('!bg-indigo-50', active);
+        colHeader.classList.toggle('dark:!bg-indigo-950/60', active);
+        colHeader.classList.toggle('!text-indigo-700', active);
+        colHeader.classList.toggle('dark:!text-indigo-300', active);
+      }
+      if (mirrorCell) {
+        mirrorCell.classList.toggle('ring-2', active);
+        mirrorCell.classList.toggle('ring-inset', active);
+        mirrorCell.classList.toggle('ring-indigo-400/70', active);
+      }
+    }
+
+    /**
+     * マスクリック時の評価更新＆対称自動反転ロジック
+     */
+    function handleCellClick(rId, cId, reverse = false) {
+      const forwardKey = `${rId}__${cId}`;
+      const currentVal = state.ratings[forwardKey] || '';
+      let nextVal = '';
+
+      if (state.activeBrush !== 'cycle') {
+        // スタンプモード（同じ記号をもう一度押したら空欄に戻すトグル動作）
+        nextVal = (currentVal === state.activeBrush) ? '' : state.activeBrush;
+      } else {
+        // 順送り / 逆送りサイクルモード
+        const idx = SYMBOLS.indexOf(currentVal);
+        if (!reverse) {
+          nextVal = SYMBOLS[(idx + 1) % SYMBOLS.length];
+        } else {
+          nextVal = SYMBOLS[(idx - 1 + SYMBOLS.length) % SYMBOLS.length];
+        }
+      }
+
+      applySymmetricRating(rId, cId, nextVal);
+    }
+
+    /**
+     * 評価を適用し、反対側（cId vs rId）に逆の評価を自動反映する
+     */
+    function applySymmetricRating(rId, cId, value) {
+      if (rId === cId) return;
+
+      const forwardKey = `${rId}__${cId}`;
+      const inverseKey = `${cId}__${rId}`;
+      const inverseValue = INVERSE_MAP[value] !== undefined ? INVERSE_MAP[value] : '';
+
+      if (value === '') {
+        delete state.ratings[forwardKey];
+        delete state.ratings[inverseKey];
+      } else {
+        state.ratings[forwardKey] = value;
+        state.ratings[inverseKey] = inverseValue;
+      }
+
+      saveState();
+
+      // DOMを直接更新してアニメーションを発火（全再描画より高速で滑らか）
+      updateCellDOM(rId, cId, value, false);
+      updateCellDOM(cId, rId, inverseValue, true);
+      updateRowScoreDOM(rId);
+      updateRowScoreDOM(cId);
+    }
+
+    // 指定デッキの合計スコアと勝率目安を計算して表示更新
+    function updateRowScoreDOM(rowId) {
+      const scoreTd = matchupTable.querySelector(`td[data-score-row="${rowId}"]`);
+      if (!scoreTd) return;
+
+      let total = 0;
+      let filledCount = 0;
+
+      state.decks.forEach(colDeck => {
+        if (colDeck.id === rowId) return;
+        const val = state.ratings[`${rowId}__${colDeck.id}`] || '';
+        if (val !== '') {
+          total += SCORE_MAP[val] || 0;
+          filledCount++;
+        }
+      });
+
+      const sign = total > 0 ? '+' : '';
+      let colorClass = 'text-slate-500 dark:text-slate-400';
+      if (total > 0) colorClass = 'text-blue-600 dark:text-blue-400';
+      else if (total < 0) colorClass = 'text-rose-600 dark:text-rose-400';
+
+      if (filledCount === 0) {
+        scoreTd.innerHTML = `<span class="text-slate-300 dark:text-slate-600 text-xs">-</span>`;
+      } else {
+        const avg = (total / filledCount).toFixed(1);
+        const avgSign = Number(avg) > 0 ? '+' : '';
+        scoreTd.innerHTML = `
+          <div class="${colorClass} leading-none">${sign}${total}</div>
+          <div class="text-[10px] font-semibold text-slate-400 dark:text-slate-500 mt-1">平均 ${avgSign}${avg}</div>
+        `;
+      }
+    }
+
+    function updateAllScores() {
+      state.decks.forEach(deck => updateRowScoreDOM(deck.id));
+    }
+
+    // 現在の相性表を圧縮して共有URLを生成＆コピー
+    async function shareAsUrl() {
+      if (state.decks.length === 0) {
+        showToast('共有するデッキがありません');
+        return;
+      }
+
+      // コンパクトな形式に変換（対称の片側だけ保存してURLを短縮）
+      const compactRatings = {};
+      for (let i = 0; i < state.decks.length; i++) {
+        for (let j = i + 1; j < state.decks.length; j++) {
+          const val = state.ratings[`${state.decks[i].id}__${state.decks[j].id}`];
+          if (val) {
+            compactRatings[`${i}_${j}`] = val;
+          }
+        }
+      }
+
+      const payload = {
+        t: state.title,
+        d: state.decks.map(d => d.name),
+        r: compactRatings
+      };
+
+      const jsonStr = JSON.stringify(payload);
+      const encoded = typeof LZString !== 'undefined'
+        ? LZString.compressToEncodedURIComponent(jsonStr)
+        : btoa(unescape(encodeURIComponent(jsonStr)));
+
+      const baseUrl = window.location.origin + window.location.pathname + window.location.search;
+      const shareUrl = `${baseUrl}#data=${encoded}`;
+
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(shareUrl);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = shareUrl;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        }
+        showToast('共有URLをクリップボードにコピーしました！');
+      } catch (err) {
+        console.error('Copy failed:', err);
+        prompt('以下のURLをコピーして共有してください:', shareUrl);
+      }
+    }
+
+    // 個別セルのDOM表示更新
+    function updateCellDOM(rId, cId, val, isMirrorTarget) {
+      const td = matchupTable.querySelector(`td[data-row-id="${rId}"][data-col-id="${cId}"]`);
+      if (!td) return;
+
+      const styleInfo = SYMBOL_STYLES[val] || SYMBOL_STYLES[''];
+      td.className = `matchup-cell border-r last:border-r-0 border-slate-200 dark:border-slate-700 h-12 sm:h-14 p-1 cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500 ${styleInfo.cellBg}`;
+
+      const badge = td.querySelector('.cell-badge');
+      if (badge) {
+        badge.className = `cell-badge inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-xl text-base sm:text-lg font-black transition-transform animate-pop ${styleInfo.badgeClass}`;
+        badge.textContent = styleInfo.label;
+
+        // アニメーション再トリガー用
+        badge.classList.remove('animate-pop');
+        void badge.offsetWidth;
+        badge.classList.add('animate-pop');
+      }
+
+      if (isMirrorTarget) {
+        td.classList.remove('animate-mirror-flash');
+        void td.offsetWidth;
+        td.classList.add('animate-mirror-flash');
+      }
+    }
+
+    // デッキ追加
+    function addDeck(name) {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      if (state.decks.length >= 16) {
+        showToast('デッキは最大16個まで登録できます');
+        return;
+      }
+      const newId = 'd_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
+      state.decks.push({ id: newId, name: trimmed });
+      saveState();
+      renderAll();
+      showToast(`「${trimmed}」を追加しました`);
+    }
+
+    // デッキ削除
+    function removeDeck(deckId) {
+      const target = state.decks.find(d => d.id === deckId);
+      if (!target) return;
+
+      state.decks = state.decks.filter(d => d.id !== deckId);
+      // 関連する相性データをクリーンアップ
+      Object.keys(state.ratings).forEach(key => {
+        if (key.startsWith(deckId + '__') || key.endsWith('__' + deckId)) {
+          delete state.ratings[key];
+        }
+      });
+      saveState();
+      renderAll();
+      showToast(`「${target.name}」を削除しました`);
+    }
+
+    // デッキ並べ替え
+    function moveDeck(index, direction) {
+      const targetIndex = index + direction;
+      if (targetIndex < 0 || targetIndex >= state.decks.length) return;
+      const temp = state.decks[index];
+      state.decks[index] = state.decks[targetIndex];
+      state.decks[targetIndex] = temp;
+      saveState();
+      renderAll();
+    }
+
+    // カスタム確認モーダル表示
+    function openConfirmModal(title, message, onConfirm) {
+      const modal = document.getElementById('confirmModal');
+      document.getElementById('modalTitle').textContent = title;
+      document.getElementById('modalMessage').textContent = message;
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      const confirmBtn = document.getElementById('modalConfirmBtn');
+      const cancelBtn = document.getElementById('modalCancelBtn');
+
+      const cleanup = () => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        confirmBtn.onclick = null;
+        cancelBtn.onclick = null;
+      };
+
+      cancelBtn.onclick = cleanup;
+      confirmBtn.onclick = () => {
+        cleanup();
+        onConfirm();
+      };
+    }
+
+    // トースト通知表示
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      const toastMessage = document.getElementById('toastMessage');
+      toastMessage.textContent = msg;
+
+      toast.classList.remove('opacity-0', 'translate-y-2');
+      toast.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'translate-y-2');
+      }, 2400);
+    }
+
+    // PNG画像として書き出し
+    async function exportAsPng() {
+      if (state.decks.length === 0) {
+        showToast('表にデッキがありません');
+        return;
+      }
+
+      const btn = document.getElementById('exportPngBtn');
+      const originalHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<span>生成中...</span>`;
+
+      const captureArea = document.getElementById('captureArea');
+      const scrollWrapper = document.getElementById('matrixScrollWrapper');
+
+      // 横スクロールで見切れている部分も全て画像に収めるため一時的にスタイル調整
+      const prevOverflow = scrollWrapper.style.overflowX;
+      const prevWidth = captureArea.style.width;
+
+      try {
+        scrollWrapper.style.overflowX = 'visible';
+        // テーブルが画面幅より広い場合はキャプチャ領域をテーブル幅に合わせる
+        const tableWidth = matchupTable.scrollWidth;
+        if (tableWidth + 48 > captureArea.offsetWidth) {
+          captureArea.style.width = (tableWidth + 48) + 'px';
+        }
+
+        const isDark = document.documentElement.classList.contains('dark');
+        const canvas = await html2canvas(captureArea, {
+          scale: 2, // Retina高画質出力
+          backgroundColor: isDark ? '#0f172a' : '#ffffff',
+          useCORS: true,
+          logging: false
+        });
+
+        const link = document.createElement('a');
+        const safeTitle = (state.title || 'matchup_matrix').replace(/[\\/:*?"<>|]/g, '_');
+        link.download = `${safeTitle}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+
+        showToast('相性表の画像をダウンロードしました！');
+      } catch (err) {
+        console.error('PNG export failed:', err);
+        showToast('画像の生成に失敗しました');
+      } finally {
+        scrollWrapper.style.overflowX = prevOverflow;
+        captureArea.style.width = prevWidth;
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+      }
+    }
+
+    // イベントリスナー登録
+    function bindEvents() {
+      // タイトル変更
+      tableTitleInput.addEventListener('input', (e) => {
+        state.title = e.target.value;
+        displayTableTitle.textContent = state.title || 'デッキ相性表';
+        saveState();
+      });
+
+      // デッキ追加フォーム送信
+      addDeckForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        addDeck(newDeckInput.value);
+        newDeckInput.value = '';
+      });
+
+      // テーマ切替
+      document.getElementById('themeToggleBtn').addEventListener('click', toggleTheme);
+
+      // PNG書き出し
+      document.getElementById('exportPngBtn').addEventListener('click', exportAsPng);
+
+      // URL共有
+      document.getElementById('shareUrlBtn').addEventListener('click', shareAsUrl);
+
+      // 相性のみクリア
+      document.getElementById('clearRatingsBtn').addEventListener('click', () => {
+        openConfirmModal(
+          '相性評価のクリア',
+          'デッキ名は残したまま、入力されたすべての相性記号（◎○-△×）を空欄に戻しますか？',
+          () => {
+            state.ratings = {};
+            saveState();
+            renderMatrix();
+            showToast('すべての相性をクリアしました');
+          }
+        );
+      });
+
+      // 初期サンプルに戻す
+      document.getElementById('resetSampleBtn').addEventListener('click', () => {
+        openConfirmModal(
+          '初期サンプルにリセット',
+          '現在のデッキリストと相性表を消去し、初期サンプルデータに戻しますか？',
+          () => {
+            const sample = createSampleData();
+            state.title = sample.title;
+            state.decks = sample.decks;
+            state.ratings = sample.ratings;
+            saveState();
+            renderAll();
+            showToast('初期サンプルにリセットしました');
+          }
+        );
+      });
+
+      // 入力モード（スタンプ）切替
+      document.querySelectorAll('.brush-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.brush-btn').forEach(b => {
+            b.classList.remove('active', 'bg-white', 'dark:bg-slate-700', 'shadow-xs', 'ring-1', 'ring-indigo-400/50');
+          });
+          btn.classList.add('active', 'bg-white', 'dark:bg-slate-700', 'shadow-xs', 'ring-1', 'ring-indigo-400/50');
+          state.activeBrush = btn.dataset.brush;
+        });
+      });
+
+      // キーボードショートカット（ホバー中またはフォーカス中のセルに直接入力）
+      document.addEventListener('keydown', (e) => {
+        // input要素に入力中は無視
+        if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+          return;
+        }
+
+        let target = state.hoveredCell;
+        if (!target && document.activeElement && document.activeElement.classList.contains('matchup-cell')) {
+          target = {
+            rId: document.activeElement.dataset.rowId,
+            cId: document.activeElement.dataset.colId
+          };
+        }
+        if (!target) return;
+
+        const keyMap = {
+          '1': '◎',
+          '2': '○',
+          '3': '-',
+          '4': '△',
+          '5': '×',
+          '0': '',
+          'Backspace': '',
+          'Delete': ''
+        };
+
+        if (Object.prototype.hasOwnProperty.call(keyMap, e.key)) {
+          e.preventDefault();
+          applySymmetricRating(target.rId, target.cId, keyMap[e.key]);
+        }
+      });
+    }
+
+    // 起動
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
