@@ -685,7 +685,7 @@
 
       // スコア集計列ヘッダー
       const scoreTh = document.createElement('th');
-      scoreTh.className = 'sticky-row right-0 z-30 bg-indigo-50/95 dark:bg-indigo-950/80 backdrop-blur-xs border-b border-l-2 border-slate-200 dark:border-slate-700 min-w-[78px] sm:min-w-[88px] px-2 py-2.5 text-xs sm:text-sm font-extrabold text-indigo-700 dark:text-indigo-300 leading-tight';
+      scoreTh.className = 'sticky-row bg-indigo-50/95 dark:bg-indigo-950/80 backdrop-blur-xs border-b border-l-2 border-slate-200 dark:border-slate-700 min-w-[78px] sm:min-w-[88px] px-2 py-2.5 text-xs sm:text-sm font-extrabold text-indigo-700 dark:text-indigo-300 leading-tight';
       scoreTh.innerHTML = 'スコア<div class="text-[10px] font-medium text-indigo-500/80 dark:text-indigo-400/80 mt-0.5">合計</div>';
       headRow.appendChild(scoreTh);
 
@@ -760,7 +760,7 @@
         // スコア集計セル
         const scoreTd = document.createElement('td');
         scoreTd.dataset.scoreRow = rowDeck.id;
-        scoreTd.className = 'sticky right-0 z-10 border-l-2 border-slate-200 dark:border-slate-700 h-12 sm:h-14 px-2 bg-indigo-50 dark:bg-slate-800 font-extrabold text-sm sm:text-base transition-colors';
+        scoreTd.className = 'border-l-2 border-slate-200 dark:border-slate-700 h-12 sm:h-14 px-2 bg-slate-50/60 dark:bg-slate-800/40 font-extrabold text-sm sm:text-base transition-colors';
         tr.appendChild(scoreTd);
 
         tbody.appendChild(tr);
