@@ -567,56 +567,6 @@
       updateAllScores();
     }
 
-    // ===== デッキ画像（ユーザー入力）=====
-    function resizeImageFile(file, size = 128) {
-      return new Promise((resolve, reject) => {
-        const url = URL.createObjectURL(file);
-        const img = new Image();
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          canvas.width = size; canvas.height = size;
-          const ctx = canvas.getContext('2d');
-          const s = Math.min(img.width, img.height);
-          const sx = (img.width - s) / 2, sy = (img.height - s) / 2;
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(0, 0, size, size);
-          ctx.drawImage(img, sx, sy, s, s, 0, 0, size, size);
-          URL.revokeObjectURL(url);
-          resolve(canvas.toDataURL('image/jpeg', 0.85));
-        };
-        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('load failed')); };
-        img.src = url;
-      });
-    }
-
-    function createDeckThumb(deck, sizeClass) {
-      if (!deck.img) return null;
-      const el = document.createElement('img');
-      el.src = deck.img;
-      el.alt = deck.name;
-      el.className = `${sizeClass} rounded-lg object-cover shrink-0 ring-1 ring-slate-300/70 dark:ring-slate-600`;
-      return el;
-    }
-
-    function pickDeckImage(deck) {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = 'image/*';
-      input.addEventListener('change', async () => {
-        const file = input.files && input.files[0];
-        if (!file) return;
-        try {
-          deck.img = await resizeImageFile(file);
-          saveState();
-          renderAll();
-          showToast(`「${deck.name}」の画像を設定しました`);
-        } catch (e) {
-          showToast('画像を読み込めませんでした');
-        }
-      });
-      input.click();
-    }
-
     // 左側のデッキ管理リスト描画
     function renderDeckList() {
       deckCountBadge.textContent = state.decks.length;
@@ -639,19 +589,6 @@
         const numSpan = document.createElement('span');
         numSpan.className = 'w-5 h-5 rounded-md bg-slate-200/80 dark:bg-slate-700 text-[11px] font-bold flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0';
         numSpan.textContent = index + 1;
-
-        // デッキ画像ボタン
-        const imgBtn = document.createElement('button');
-        imgBtn.type = 'button';
-        imgBtn.title = deck.img ? '画像を変更' : '画像を設定';
-        imgBtn.className = 'w-8 h-8 rounded-lg shrink-0 flex items-center justify-center overflow-hidden border border-dashed border-slate-300 dark:border-slate-600 text-slate-400 hover:text-indigo-500 hover:border-indigo-400 transition-colors cursor-pointer';
-        if (deck.img) {
-          imgBtn.className = 'w-8 h-8 rounded-lg shrink-0 overflow-hidden ring-1 ring-slate-300 dark:ring-slate-600 cursor-pointer';
-          imgBtn.innerHTML = `<img src="${deck.img}" alt="" class="w-full h-full object-cover">`;
-        } else {
-          imgBtn.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4-4a3 3 0 014 0l4 4m-2-2l1-1a3 3 0 014 0l2 2M4 6h16v12H4z"/></svg>`;
-        }
-        imgBtn.addEventListener('click', () => pickDeckImage(deck));
 
         // デッキ名インライン編集入力欄
         const nameInput = document.createElement('input');
@@ -701,21 +638,8 @@
         delBtn.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>`;
         delBtn.addEventListener('click', () => removeDeck(deck.id));
 
-        if (deck.img) {
-          const clrBtn = document.createElement('button');
-          clrBtn.type = 'button';
-          clrBtn.title = '画像を削除';
-          clrBtn.className = 'px-1.5 py-1 rounded-lg text-[10px] font-bold text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors cursor-pointer';
-          clrBtn.textContent = '画像×';
-          clrBtn.addEventListener('click', () => {
-            delete deck.img;
-            saveState();
-            renderAll();
-          });
-          actionsDiv.prepend(clrBtn);
-        }
         actionsDiv.append(upBtn, downBtn, delBtn);
-        li.append(numSpan, imgBtn, nameInput, actionsDiv);
+        li.append(numSpan, nameInput, actionsDiv);
         deckList.appendChild(li);
       });
     }
@@ -755,17 +679,7 @@
         const th = document.createElement('th');
         th.dataset.colHeader = colDeck.id;
         th.className = 'sticky-row bg-slate-100/95 dark:bg-slate-800/95 backdrop-blur-xs border-b border-r last:border-r-0 border-slate-200 dark:border-slate-700 min-w-[76px] sm:min-w-[92px] max-w-[120px] px-2 py-2.5 text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-100 leading-tight break-words transition-colors';
-        const colThumb = createDeckThumb(colDeck, 'w-8 h-8 sm:w-10 sm:h-10');
-        if (colThumb) {
-          const wrap = document.createElement('div');
-          wrap.className = 'flex flex-col items-center gap-1';
-          const label = document.createElement('span');
-          label.textContent = colDeck.name;
-          wrap.append(colThumb, label);
-          th.appendChild(wrap);
-        } else {
-          th.textContent = colDeck.name;
-        }
+        th.textContent = colDeck.name;
         headRow.appendChild(th);
       });
 
@@ -789,17 +703,7 @@
         const rowTh = document.createElement('th');
         rowTh.dataset.rowHeader = rowDeck.id;
         rowTh.className = 'sticky-col bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-xs border-r border-slate-200 dark:border-slate-700 px-3 py-2.5 text-left text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-100 leading-tight break-words transition-colors';
-        const rowThumb = createDeckThumb(rowDeck, 'w-8 h-8 sm:w-10 sm:h-10');
-        if (rowThumb) {
-          const wrap = document.createElement('div');
-          wrap.className = 'flex items-center gap-2';
-          const label = document.createElement('span');
-          label.textContent = rowDeck.name;
-          wrap.append(rowThumb, label);
-          rowTh.appendChild(wrap);
-        } else {
-          rowTh.textContent = rowDeck.name;
-        }
+        rowTh.textContent = rowDeck.name;
         tr.appendChild(rowTh);
 
         // 各対戦マス
@@ -1025,7 +929,7 @@
           document.execCommand('copy');
           document.body.removeChild(ta);
         }
-        showToast(state.decks.some(d => d.img) ? '共有URLをコピーしました（デッキ画像はURLに含まれません）' : '共有URLをクリップボードにコピーしました！');
+        showToast('共有URLをクリップボードにコピーしました！');
       } catch (err) {
         console.error('Copy failed:', err);
         prompt('以下のURLをコピーして共有してください:', shareUrl);
